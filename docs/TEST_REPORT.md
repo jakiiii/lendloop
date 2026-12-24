@@ -1,6 +1,6 @@
 # LendLoop — Development SQA and final verification
 
-**Date:** 25 December 2026 (Asia/Dhaka)  
+**Date:** 25 December 2026 (Asia/Dhaka)
 **Scope:** isolated local development environment; synthetic users and product-lending demo data only. No real email, payment, job submission, or production deployment.
 
 ## Executive summary
