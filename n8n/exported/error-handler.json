@@ -1,0 +1,51 @@
+{
+  "id": "LendLoopErr00001",
+  "name": "LendLoop \u00b7 error handler",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "2ab43ff6-eeba-5ca3-bf93-b7fff9742ffd",
+      "name": "On workflow failure",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{json:{status:'failed',workflow:$json.workflow?.name||'unknown',execution:$json.execution?.id||'unknown',category:'automation_failure',timestamp:new Date().toISOString()}}];"
+      },
+      "id": "ece056f6-e532-5369-8870-f2e914e07f11",
+      "name": "Sanitized error",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        250,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "On workflow failure": {
+      "main": [
+        [
+          {
+            "node": "Sanitized error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "UTC",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": true
+  },
+  "active": false
+}

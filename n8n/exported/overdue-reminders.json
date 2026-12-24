@@ -1,0 +1,560 @@
+{
+  "id": "LendLoopDue00001",
+  "name": "LendLoop \u00b7 daily overdue reminders",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 9 * * *"
+            }
+          ]
+        }
+      },
+      "id": "84b57213-b761-5924-8231-0fb1eff06d32",
+      "name": "Daily UTC",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "ee5ebac6-42fd-5823-91e0-a27903a7120e",
+      "name": "Manual test",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{json:{cursor:null}}];"
+      },
+      "id": "82176c5b-5f3e-5dc2-92ad-803287df0e80",
+      "name": "Initialize cursor",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const crypto=require('crypto');\nfunction signed(method,path,body){\n const raw=body===null?'':JSON.stringify(body);\n const timestamp=String(Date.now()),nonce=crypto.randomUUID();\n const secret=$env.N8N_TO_CONVEX_SECRET;\n if(!secret||secret.length<32)throw Error('Integration secret missing');\n const signature=crypto.createHmac('sha256',secret).update([method,path,timestamp,nonce,raw].join('\\n')).digest('hex');\n return {url:$env.LENDLOOP_CONVEX_SITE_URL+path,raw,timestamp,nonce,signature};\n}\nconst path='/automation/overdue-loans'+($json.cursor?'?cursor='+encodeURIComponent($json.cursor):'');return [{json:signed('GET',path,null)}];"
+      },
+      "id": "e88d0c97-4d68-5901-b623-d56efc4617af",
+      "name": "Sign overdue page",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.url }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-LendLoop-Timestamp",
+              "value": "={{ $json.timestamp }}"
+            },
+            {
+              "name": "X-LendLoop-Nonce",
+              "value": "={{ $json.nonce }}"
+            },
+            {
+              "name": "X-LendLoop-Signature",
+              "value": "={{ $json.signature }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "id": "020f724c-f516-556c-93cc-aa54126fb629",
+      "name": "Fetch overdue page",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "3aa98e14-4a7a-540b-8c12-77b4591c67b2",
+              "leftValue": "={{ $json.items.length > 0 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b7a1bdd4-df2b-5472-ac24-f4e0bb33f7ac",
+      "name": "Page has items?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return $json.items.map(i=>({json:{loanId:i.loanId,cursor:$json.cursor,done:$json.done}}));"
+      },
+      "id": "5dddcebe-4e8b-5ff1-b512-92737666fea0",
+      "name": "Expand page",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "batchSize": 1,
+        "options": {
+          "reset": "={{ $prevNode.name === \"Expand page\" }}"
+        }
+      },
+      "id": "203ee01e-8027-575f-abc5-cdfed59b5714",
+      "name": "Loop loans",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        1320,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const crypto=require('crypto');\nfunction signed(method,path,body){\n const raw=body===null?'':JSON.stringify(body);\n const timestamp=String(Date.now()),nonce=crypto.randomUUID();\n const secret=$env.N8N_TO_CONVEX_SECRET;\n if(!secret||secret.length<32)throw Error('Integration secret missing');\n const signature=crypto.createHmac('sha256',secret).update([method,path,timestamp,nonce,raw].join('\\n')).digest('hex');\n return {url:$env.LENDLOOP_CONVEX_SITE_URL+path,raw,timestamp,nonce,signature};\n}\nreturn [{json:signed('POST','/automation/reminders/claim',{loanId:$json.loanId})}];"
+      },
+      "id": "afc0ccd8-2597-5154-a8a1-1997480dd7d3",
+      "name": "Sign reminder claim",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        20
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.url }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-LendLoop-Timestamp",
+              "value": "={{ $json.timestamp }}"
+            },
+            {
+              "name": "X-LendLoop-Nonce",
+              "value": "={{ $json.nonce }}"
+            },
+            {
+              "name": "X-LendLoop-Signature",
+              "value": "={{ $json.signature }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 10000
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.raw }}"
+      },
+      "id": "23c2bf1f-0cfc-504d-8653-0d219879a4d7",
+      "name": "Claim daily reminder",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1760,
+        20
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "aabbeb3f-ba76-509e-be7b-5bac8498cc60",
+              "leftValue": "={{ $json.claimed }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "ac8333aa-c2d9-5b09-978c-c1ee1e365de9",
+      "name": "Claimed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1980,
+        20
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const crypto=require('crypto');\nfunction signed(method,path,body){\n const raw=body===null?'':JSON.stringify(body);\n const timestamp=String(Date.now()),nonce=crypto.randomUUID();\n const secret=$env.N8N_TO_CONVEX_SECRET;\n if(!secret||secret.length<32)throw Error('Integration secret missing');\n const signature=crypto.createHmac('sha256',secret).update([method,path,timestamp,nonce,raw].join('\\n')).digest('hex');\n return {url:$env.LENDLOOP_CONVEX_SITE_URL+path,raw,timestamp,nonce,signature};\n}\nreturn [{json:signed('POST','/automation/reminders/result',{key:$json.key,sent:true})}];"
+      },
+      "id": "b05bfb59-0008-597b-969d-355e5edc8d77",
+      "name": "Prepare mock reminder",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2200,
+        -50
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.url }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-LendLoop-Timestamp",
+              "value": "={{ $json.timestamp }}"
+            },
+            {
+              "name": "X-LendLoop-Nonce",
+              "value": "={{ $json.nonce }}"
+            },
+            {
+              "name": "X-LendLoop-Signature",
+              "value": "={{ $json.signature }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 10000
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.raw }}"
+      },
+      "id": "f44ffbc7-ca91-5ef7-9869-58e8c9e514a9",
+      "name": "Record reminder",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2420,
+        -50
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const p=$('Fetch overdue page').last().json;return [{json:{cursor:p.cursor,done:p.done}}];"
+      },
+      "id": "092e449a-b32b-5f9b-8905-8a163d9b3311",
+      "name": "Next page",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        -280
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "20345f72-867e-52df-a4b5-be5cb4545cc6",
+              "leftValue": "={{ !$json.done }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "12760368-83fe-5dbc-8360-64a654d41d61",
+      "name": "More pages?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1760,
+        -280
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{json:{status:'completed'}}];"
+      },
+      "id": "2e376ce8-2e3c-580e-823e-8831551fea8e",
+      "name": "Summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1980,
+        -380
+      ]
+    }
+  ],
+  "connections": {
+    "Daily UTC": {
+      "main": [
+        [
+          {
+            "node": "Initialize cursor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manual test": {
+      "main": [
+        [
+          {
+            "node": "Initialize cursor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Initialize cursor": {
+      "main": [
+        [
+          {
+            "node": "Sign overdue page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign overdue page": {
+      "main": [
+        [
+          {
+            "node": "Fetch overdue page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch overdue page": {
+      "main": [
+        [
+          {
+            "node": "Page has items?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Page has items?": {
+      "main": [
+        [
+          {
+            "node": "Expand page",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Next page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Expand page": {
+      "main": [
+        [
+          {
+            "node": "Loop loans",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop loans": {
+      "main": [
+        [
+          {
+            "node": "Next page",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Sign reminder claim",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign reminder claim": {
+      "main": [
+        [
+          {
+            "node": "Claim daily reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim daily reminder": {
+      "main": [
+        [
+          {
+            "node": "Claimed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claimed?": {
+      "main": [
+        [
+          {
+            "node": "Prepare mock reminder",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Loop loans",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare mock reminder": {
+      "main": [
+        [
+          {
+            "node": "Record reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record reminder": {
+      "main": [
+        [
+          {
+            "node": "Loop loans",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Next page": {
+      "main": [
+        [
+          {
+            "node": "More pages?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "More pages?": {
+      "main": [
+        [
+          {
+            "node": "Sign overdue page",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "UTC",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": true,
+    "errorWorkflow": "LendLoopErr00001"
+  },
+  "active": false
+}

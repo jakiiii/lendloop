@@ -1,0 +1,230 @@
+{
+  "id": "LendLoopReq00001",
+  "name": "LendLoop \u00b7 request notification",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lendloop/request-notification",
+        "responseMode": "responseNode",
+        "options": {
+          "rawBody": true
+        }
+      },
+      "id": "3cd3f64b-a1eb-5658-8163-e50989ef4d39",
+      "name": "Request webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "lendloop-requests"
+    },
+    {
+      "parameters": {
+        "jsCode": "const crypto=require('crypto');\nconst i=$input.first();const headers=i.json.headers||{};\nlet raw='';\nif(i.binary?.data)raw=(await this.helpers.getBinaryDataBuffer(0,'data')).toString('utf8');\nelse if(typeof i.json.body==='string')raw=i.json.body;\nelse if(i.json.body?.type==='Buffer')raw=Buffer.from(i.json.body.data).toString('utf8');\nelse if(i.json.body&&typeof i.json.body==='object')raw=JSON.stringify(i.json.body);\nconst t=String(headers['x-lendloop-timestamp']||''),n=String(headers['x-lendloop-nonce']||''),sig=String(headers['x-lendloop-signature']||'');\nconst secret=$env.CONVEX_TO_N8N_SECRET||'';\nconst calculated=crypto.createHmac('sha256',secret).update(['POST','/webhook/lendloop/request-notification',t,n,raw].join('\\n')).digest('hex');\nlet valid=secret.length>=32&&/^\\d{13}$/.test(t)&&Math.abs(Date.now()-Number(t))<=300000&&/^[0-9a-zA-Z-]{16,100}$/.test(n)&&/^[0-9a-f]{64}$/.test(sig)&&crypto.timingSafeEqual(Buffer.from(calculated),Buffer.from(sig));\nlet payload;try{payload=JSON.parse(raw)}catch{valid=false}\nvalid=Boolean(valid&&typeof payload?.eventId==='string'&&/^borrow_request\\.(created|approved|declined|cancelled)$/.test(payload.eventType)&&typeof payload?.data?.recipientRef==='string');\nreturn [{json:{valid,eventId:valid?payload.eventId:null,sourceNonce:valid?n:null}}];\n"
+      },
+      "id": "51fcebef-3053-5c77-aad9-83c5ab7364b4",
+      "name": "Verify exact payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "1d3cc3b4-db93-560b-ba2d-676ef74871e1",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "9736541b-3cf0-594f-b2f2-ba822f3c7abf",
+      "name": "Valid signature?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const crypto=require('crypto');\nfunction signed(method,path,body){\n const raw=body===null?'':JSON.stringify(body);\n const timestamp=String(Date.now()),nonce=crypto.randomUUID();\n const secret=$env.N8N_TO_CONVEX_SECRET;\n if(!secret||secret.length<32)throw Error('Integration secret missing');\n const signature=crypto.createHmac('sha256',secret).update([method,path,timestamp,nonce,raw].join('\\n')).digest('hex');\n return {url:$env.LENDLOOP_CONVEX_SITE_URL+path,raw,timestamp,nonce,signature};\n}\nreturn [{json:signed('POST','/automation/events/result',{eventId:$json.eventId,sourceNonce:$json.sourceNonce})}];"
+      },
+      "id": "60f84cb6-5899-5aae-9aff-7dec0ac53aef",
+      "name": "Prepare mock write-back",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.url }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-LendLoop-Timestamp",
+              "value": "={{ $json.timestamp }}"
+            },
+            {
+              "name": "X-LendLoop-Nonce",
+              "value": "={{ $json.nonce }}"
+            },
+            {
+              "name": "X-LendLoop-Signature",
+              "value": "={{ $json.signature }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 10000
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.raw }}"
+      },
+      "id": "81555db3-4a57-56db-bb53-5377672021f3",
+      "name": "Record notification",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "a548091c-b589-5051-aec3-6bb20db973d3",
+      "name": "Acknowledged",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        1100,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ {error:\"Unauthorized\"} }}",
+        "options": {
+          "responseCode": 401
+        }
+      },
+      "id": "8ccc9f93-2701-595d-b126-a81d2d98fc3b",
+      "name": "Rejected",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        660,
+        120
+      ]
+    }
+  ],
+  "connections": {
+    "Request webhook": {
+      "main": [
+        [
+          {
+            "node": "Verify exact payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify exact payload": {
+      "main": [
+        [
+          {
+            "node": "Valid signature?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Valid signature?": {
+      "main": [
+        [
+          {
+            "node": "Prepare mock write-back",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Rejected",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare mock write-back": {
+      "main": [
+        [
+          {
+            "node": "Record notification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record notification": {
+      "main": [
+        [
+          {
+            "node": "Acknowledged",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "UTC",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": true,
+    "errorWorkflow": "LendLoopErr00001"
+  },
+  "active": false
+}
