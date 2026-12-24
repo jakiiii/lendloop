@@ -32,6 +32,7 @@ case "${1:-help}" in
   import-workflows)
     # Only the dedicated LendLoop n8n service is affected.
     docker compose exec -T n8n n8n import:workflow --separate --input=/workflows
+    docker compose exec -T n8n n8n publish:workflow --id=LendLoopErr00001
     docker compose exec -T n8n n8n publish:workflow --id=LendLoopReq00001
     docker compose exec -T n8n n8n publish:workflow --id=LendLoopDue00001
     docker compose restart n8n
